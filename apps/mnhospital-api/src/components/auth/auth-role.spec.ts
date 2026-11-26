@@ -206,4 +206,25 @@ describe('Hospital role policy regression', () => {
 				).rejects.toMatchObject({ status: 401 });
 			}
 	});
+	it('authenticates without logging role or profile identity', async () => {
+		const fixture = createAuthFixture();
+		const actor = await fixture.auth.startSession(fixture.profile(MemberType.PATIENT));
+		const handler = handlers.get('getMyPreferences');
+		const info = jest.spyOn(console, 'info').mockImplementation();
+		const log = jest.spyOn(console, 'log').mockImplementation();
+		try {
+			const context = {
+				contextType: 'graphql',
+				getHandler: () => handler,
+				getArgByIndex: () => ({ req: { headers: { authorization: `Bearer ${actor.accessToken}` }, body: {} } }),
+			};
+			await expect(new RolesGuard(new Reflector(), fixture.auth).canActivate(context)).resolves.toBe(true);
+			await expect(new AuthGuard(fixture.auth).canActivate(context)).resolves.toBe(true);
+			expect(info).not.toHaveBeenCalled();
+			expect(log).not.toHaveBeenCalled();
+		} finally {
+			info.mockRestore();
+			log.mockRestore();
+		}
+	});
 });

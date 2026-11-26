@@ -6,8 +6,6 @@ export class AuthGuard implements CanActivate {
 	constructor(private authService: AuthService) {}
 
 	async canActivate(context: ExecutionContext | any): Promise<boolean> {
-		console.info('--- @guard() Authentication [AuthGuard] ---');
-
 		if (context.contextType === 'graphql') {
 			const request = context.getArgByIndex(2).req;
 
@@ -19,7 +17,6 @@ export class AuthGuard implements CanActivate {
 				authMember = await this.authService.verifyToken(token);
 			if (!authMember) throw new UnauthorizedException(Message.NOT_AUTHENTICATED);
 
-			console.log('accountNick[auth] =>', authMember.memberNick ?? authMember.docNick);
 			request.body.authMember = authMember;
 
 			return true;
