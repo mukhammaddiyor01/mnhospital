@@ -57,6 +57,21 @@ describe('Owned refresh sessions and access tokens', () => {
 		expect([...fixture.records.values()][0].revokedAt).toBeInstanceOf(Date);
 	});
 
+	it('binds native refresh and logout to the signed patient session', async () => {
+		const patient = await fixture.auth.startSession(fixture.profile(MemberType.PATIENT));
+		const other = await fixture.auth.startSession(fixture.profile(MemberType.PATIENT));
+		const doctor = await fixture.auth.startSession(fixture.profile(MemberType.DOCTOR));
+		await expect(fixture.auth.refreshNativePatientSession(patient.refreshToken, other.accessToken))
+			.rejects.toMatchObject({ status: 401 });
+		await expect(fixture.auth.refreshNativePatientSession(doctor.refreshToken, doctor.accessToken))
+			.rejects.toMatchObject({ status: 401 });
+		const rotated = await fixture.auth.refreshNativePatientSession(patient.refreshToken, patient.accessToken);
+		await fixture.auth.logoutNativePatientSession(patient.refreshToken, rotated.accessToken);
+		await fixture.auth.logoutNativePatientSession(patient.refreshToken, rotated.accessToken);
+		await expect(fixture.auth.verifyToken(rotated.accessToken)).rejects.toMatchObject({ status: 401 });
+		await expect(fixture.auth.verifyToken(other.accessToken)).resolves.toMatchObject({ memberType: MemberType.PATIENT });
+	});
+
 	it('does not let guessing a session ID revoke another user', async () => {
 		const first = await fixture.auth.startSession(fixture.profile(MemberType.ADMIN));
 		const guessed = first.refreshToken.slice(0, 25) + 'x'.repeat(43);

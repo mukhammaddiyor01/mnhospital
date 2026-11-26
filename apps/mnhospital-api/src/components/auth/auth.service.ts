@@ -402,6 +402,43 @@ export class AuthService {
 		};
 	}
 
+	private async nativePatientIdentity(refreshToken: string, previousAccessToken: string) {
+		const credential = this.parseCredential(refreshToken);
+		let claims: T;
+		try {
+			claims = await this.jwtService.verifyAsync(previousAccessToken, { ignoreExpiration: true });
+		} catch {
+			throw new UnauthorizedException('Invalid patient session');
+		}
+		if (
+			claims.tokenType !== 'access' ||
+			claims.memberType !== MemberType.PATIENT ||
+			claims.sid !== String(credential.id) ||
+			!/^[a-f0-9]{24}$/.test(claims._id ?? '') ||
+			!Number.isFinite(claims.iat) ||
+			!Number.isFinite(claims.exp)
+		) throw new UnauthorizedException('Invalid patient session');
+		return { credential, ownerId: new Types.ObjectId(claims._id) };
+	}
+
+	public async refreshNativePatientSession(refreshToken: string, previousAccessToken: string) {
+		await this.nativePatientIdentity(refreshToken, previousAccessToken);
+		return this.refreshSession(refreshToken, previousAccessToken);
+	}
+
+	public async logoutNativePatientSession(refreshToken: string, previousAccessToken: string): Promise<void> {
+		const { credential, ownerId } = await this.nativePatientIdentity(refreshToken, previousAccessToken);
+		const session = await this.database(() =>
+			this.sessions.findOne({
+				_id: credential.id,
+				ownerId,
+				ownerType: MemberType.PATIENT,
+				$or: [{ tokenHash: credential.hash }, { usedTokenHashes: credential.hash }],
+			}).lean().exec(),
+		);
+		if (session) await this.revokeSession(String(session._id));
+	}
+
 	public async revokeSession(id: string): Promise<void> {
 		await this.database(() =>
 			this.sessions
