@@ -6,30 +6,41 @@ import { MemberType } from '../member/enums/member.enum';
 import { MemberService } from '../member/member.service';
 import { AuthService } from './auth.service';
 import { NativePatientSessionController, NativePatientSessionGuard } from './native-patient-session.controller';
+import { NativeSessionRateLimitService } from './native-session-rate-limit.service';
+import { configureRequestParsers } from '../../libs/security/native-session-http';
 
 describe('Native patient session HTTP boundary', () => {
 	let app: INestApplication;
 	let fixture: ReturnType<typeof createAuthFixture>;
 	let login: jest.Mock;
+	let consumeLoginAttempt: jest.Mock;
 	const previousGate = process.env.NATIVE_PATIENT_SESSION_ENABLED;
+	const previousNodeEnv = process.env.NODE_ENV;
 
 	beforeEach(async () => {
 		process.env.NATIVE_PATIENT_SESSION_ENABLED = 'true';
 		fixture = createAuthFixture();
 		const profile = fixture.profile(MemberType.PATIENT);
 		login = jest.fn(async () => profile);
+		consumeLoginAttempt = jest.fn();
 		const module = await Test.createTestingModule({
 			controllers: [NativePatientSessionController],
 			providers: [
 			NativePatientSessionGuard,
 			{ provide: MemberService, useValue: { login } },
 			{ provide: AuthService, useValue: fixture.auth },
+			{ provide: NativeSessionRateLimitService, useValue: { consumeLoginAttempt } },
 			],
 		}).compile();
-		app = module.createNestApplication();
+		app = module.createNestApplication({ bodyParser: false });
+		configureRequestParsers(app);
 		await app.init();
 	});
-	afterEach(async () => { await app.close(); });
+	afterEach(async () => {
+		if (previousNodeEnv === undefined) delete process.env.NODE_ENV;
+		else process.env.NODE_ENV = previousNodeEnv;
+		await app.close();
+	});
 	afterAll(() => {
 		if (previousGate === undefined) delete process.env.NATIVE_PATIENT_SESSION_ENABLED;
 		else process.env.NATIVE_PATIENT_SESSION_ENABLED = previousGate;
@@ -42,6 +53,7 @@ describe('Native patient session HTTP boundary', () => {
 		expect(first.headers['set-cookie']).toBeUndefined();
 		expect(first.body).toMatchObject({ patientId: expect.any(String), accessToken: expect.any(String), refreshToken: expect.any(String) });
 		expect(Date.parse(first.body.accessExpiresAt)).toBeGreaterThan(Date.now());
+		expect(consumeLoginAttempt).toHaveBeenCalledWith(expect.any(String), 'patient');
 		const second = await request(app.getHttpServer()).post('/mobile/session/refresh')
 			.send({ refreshToken: first.body.refreshToken, previousAccessToken: first.body.accessToken }).expect(201);
 		expect(second.body.refreshToken).not.toBe(first.body.refreshToken);
@@ -65,6 +77,19 @@ describe('Native patient session HTTP boundary', () => {
 		process.env.NATIVE_PATIENT_SESSION_ENABLED = 'false';
 		await request(app.getHttpServer()).post('/mobile/session/login')
 			.send({ memberNick: 'patient', memberPassword: 'FixturePass123' }).expect(404);
+	});
+
+	it('enforces the native body limit and production HTTPS boundary', async () => {
+		const oversized = await request(app.getHttpServer()).post('/mobile/session/login')
+			.send({ memberNick: 'patient', memberPassword: 'x'.repeat(9000) }).expect(413);
+		expect(oversized.body).toEqual({ statusCode: 413, message: 'Request is too large' });
+		const malformed = await request(app.getHttpServer()).post('/mobile/session/login')
+			.set('Content-Type', 'application/json').send('{').expect(400);
+		expect(malformed.body).toEqual({ statusCode: 400, message: 'Invalid JSON request' });
+		process.env.NODE_ENV = 'production';
+		await request(app.getHttpServer()).post('/mobile/session/login')
+			.send({ memberNick: 'patient', memberPassword: 'FixturePass123' }).expect(403);
+		expect(login).not.toHaveBeenCalled();
 	});
 
 	it('gives the same generic response for invalid patient credentials', async () => {

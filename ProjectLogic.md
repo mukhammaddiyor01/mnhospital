@@ -47,6 +47,8 @@ This document records the conventions used while completing the MN Hospital API.
 - Preserve the current session during contact edits. Only password changes replace the browser session after revoking old sessions. Staff creation must not authenticate the administrator as that staff member.
 - Read docs/AUTH_SESSIONS.md for cookie/origin configuration, rotation/replay rules, deployment behavior and regression verification.
 
+- Native patient login uses a separate disabled-by-default HTTP boundary. It reuses patient credential verification and the same owned session store, requires the previous signed access JWT for refresh/logout, and never adds refresh secrets to GraphQL. Login attempts use MongoDB-backed fixed-window counters keyed by HMAC digests of network/account inputs; raw addresses and nicknames are not persisted. Read `docs/NATIVE_PATIENT_SESSIONS.md` before changing or enabling it.
+
 - Self-service account edits use the verified role/profile ID and allow only stored personal fields. Doctor specialty and room, roles, statuses, derived counters and clinical assignments remain under their existing management flows. All roles may upload their own avatar and change their password after verifying the current password; a password change revokes previous sessions.
 
 - Browser parallel roles use the existing role collections and auth sessions: per-tab access JWT, four role-scoped HttpOnly refresh cookies, unchanged verified JWT/role/owner guards. The header selects a cookie and never grants privileges. One active account per role per browser profile; same-role replacement must not affect the other three roles. Read docs/ROLE_SESSIONS.md.

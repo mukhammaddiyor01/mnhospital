@@ -12,6 +12,8 @@ import { HttpModule } from '@nestjs/axios';
 import { ConfigModule } from '@nestjs/config';
 import { SocialAuthService } from './social-auth.service';
 import { NativePatientSessionController, NativePatientSessionGuard } from '../auth/native-patient-session.controller';
+import NativeSessionAttemptSchema from '../auth/schema/NativeSessionAttempt.model';
+import { NativeSessionRateLimitService } from '../auth/native-session-rate-limit.service';
 
 @Module({
 	imports: [
@@ -20,6 +22,7 @@ import { NativePatientSessionController, NativePatientSessionGuard } from '../au
 		MongooseModule.forFeature([
 			{ name: 'Member', schema: MemberSchema },
 			{ name: 'RefreshToken', schema: RefreshTokenSchema },
+			{ name: 'NativeSessionAttempt', schema: NativeSessionAttemptSchema },
 		]),
 		MongooseModule.forFeature([
 			{
@@ -33,6 +36,6 @@ import { NativePatientSessionController, NativePatientSessionGuard } from '../au
 	],
 	exports: [MongooseModule, MemberService],
 	controllers: [NativePatientSessionController],
-	providers: [MemberService, MemberResolver, SocialAuthService, NativePatientSessionGuard],
+	providers: [MemberService, MemberResolver, SocialAuthService, NativePatientSessionGuard, NativeSessionRateLimitService],
 })
 export class MemberModule {}

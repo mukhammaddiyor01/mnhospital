@@ -10,6 +10,7 @@ import {
 	InternalServerErrorException,
 	NotFoundException,
 	Post,
+	Req,
 	UnauthorizedException,
 	UnsupportedMediaTypeException,
 	UseGuards,
@@ -21,6 +22,7 @@ import { Request, Response } from 'express';
 import { LoginInput } from '../member/dto/member.input';
 import { MemberService } from '../member/member.service';
 import { AuthService } from './auth.service';
+import { NativeSessionRateLimitService } from './native-session-rate-limit.service';
 
 class NativeCredentialInput {
 	@IsString()
@@ -42,6 +44,7 @@ export class NativePatientSessionGuard implements CanActivate {
 		res.setHeader('Cache-Control', 'no-store');
 		res.setHeader('Pragma', 'no-cache');
 		if (process.env.NATIVE_PATIENT_SESSION_ENABLED !== 'true') throw new NotFoundException();
+		if (process.env.NODE_ENV === 'production' && !req.secure) throw new ForbiddenException('Secure transport is required');
 		if (req.headers.origin || req.headers.cookie) throw new ForbiddenException('Invalid session request');
 		if (Object.keys(req.query ?? {}).length) throw new BadRequestException('Invalid session request');
 		if (!/^application\/json(?:;\s*charset=utf-8)?$/i.test(String(req.headers['content-type'] ?? '')))
@@ -54,10 +57,15 @@ export class NativePatientSessionGuard implements CanActivate {
 @UseGuards(NativePatientSessionGuard)
 @UsePipes(new ValidationPipe({ transform: true, whitelist: true, forbidNonWhitelisted: true }))
 export class NativePatientSessionController {
-	constructor(private readonly members: MemberService, private readonly auth: AuthService) {}
+	constructor(
+		private readonly members: MemberService,
+		private readonly auth: AuthService,
+		private readonly rateLimit: NativeSessionRateLimitService,
+	) {}
 
 	@Post('login')
-	async login(@Body() input: LoginInput) {
+	async login(@Body() input: LoginInput, @Req() request: Request) {
+		await this.rateLimit.consumeLoginAttempt(request.ip, input.memberNick);
 		let profile;
 		try {
 			profile = await this.members.login({ memberNick: input.memberNick, memberPassword: input.memberPassword });

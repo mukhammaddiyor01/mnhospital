@@ -6,9 +6,13 @@ import { LoggingInterceptor } from './libs/interceptor/Logging.interceptor';
 import { graphqlUploadExpress } from 'graphql-upload';
 import * as express from 'express';
 import { isAllowedBrowserOrigin } from './libs/security/allowed-origins';
+import { NestExpressApplication } from '@nestjs/platform-express';
+import { configureRequestParsers, configureTrustedProxy } from './libs/security/native-session-http';
 
 async function bootstrap() {
-	const app = await NestFactory.create(AppModule);
+	const app = await NestFactory.create<NestExpressApplication>(AppModule, { bodyParser: false });
+	configureTrustedProxy(app);
+	configureRequestParsers(app);
 	app.useWebSocketAdapter(new WsAdapter(app));
 	app.useGlobalPipes(createInputValidationPipe());
 	app.useGlobalInterceptors(new LoggingInterceptor());
@@ -21,7 +25,6 @@ async function bootstrap() {
 		origin: (origin, callback) => callback(null, isAllowedBrowserOrigin(origin)),
 		credentials: true,
 	});
-	app.use(express.urlencoded({ extended: true }));
 	app.use(graphqlUploadExpress({ maxfileSize: 5 * 1024 * 1024, maxFiles: 10 }));
 	app.use('/uploads', express.static('./uploads'));
 	await app.listen(process.env.PORT_API ?? 3011);
