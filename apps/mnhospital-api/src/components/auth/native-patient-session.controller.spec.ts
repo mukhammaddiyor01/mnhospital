@@ -1,0 +1,100 @@
+import { INestApplication, InternalServerErrorException } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import * as request from 'supertest';
+import { createAuthFixture } from '../../../test/auth-fixture';
+import { MemberType } from '../member/enums/member.enum';
+import { MemberService } from '../member/member.service';
+import { AuthService } from './auth.service';
+import { NativePatientSessionController, NativePatientSessionGuard } from './native-patient-session.controller';
+
+describe('Native patient session HTTP boundary', () => {
+	let app: INestApplication;
+	let fixture: ReturnType<typeof createAuthFixture>;
+	let login: jest.Mock;
+	const previousGate = process.env.NATIVE_PATIENT_SESSION_ENABLED;
+
+	beforeEach(async () => {
+		process.env.NATIVE_PATIENT_SESSION_ENABLED = 'true';
+		fixture = createAuthFixture();
+		const profile = fixture.profile(MemberType.PATIENT);
+		login = jest.fn(async () => profile);
+		const module = await Test.createTestingModule({
+			controllers: [NativePatientSessionController],
+			providers: [
+			NativePatientSessionGuard,
+			{ provide: MemberService, useValue: { login } },
+			{ provide: AuthService, useValue: fixture.auth },
+			],
+		}).compile();
+		app = module.createNestApplication();
+		await app.init();
+	});
+	afterEach(async () => { await app.close(); });
+	afterAll(() => {
+		if (previousGate === undefined) delete process.env.NATIVE_PATIENT_SESSION_ENABLED;
+		else process.env.NATIVE_PATIENT_SESSION_ENABLED = previousGate;
+	});
+
+	it('logs in, rotates, and logs out only the signed patient session without cookies', async () => {
+		const first = await request(app.getHttpServer()).post('/mobile/session/login')
+			.send({ memberNick: 'patient', memberPassword: 'FixturePass123' }).expect(201);
+		expect(first.headers['cache-control']).toBe('no-store');
+		expect(first.headers['set-cookie']).toBeUndefined();
+		expect(first.body).toMatchObject({ patientId: expect.any(String), accessToken: expect.any(String), refreshToken: expect.any(String) });
+		expect(Date.parse(first.body.accessExpiresAt)).toBeGreaterThan(Date.now());
+		const second = await request(app.getHttpServer()).post('/mobile/session/refresh')
+			.send({ refreshToken: first.body.refreshToken, previousAccessToken: first.body.accessToken }).expect(201);
+		expect(second.body.refreshToken).not.toBe(first.body.refreshToken);
+		await request(app.getHttpServer()).post('/mobile/session/logout')
+			.send({ refreshToken: first.body.refreshToken, previousAccessToken: second.body.accessToken }).expect(201, { success: true });
+		await expect(fixture.auth.verifyToken(second.body.accessToken)).rejects.toMatchObject({ status: 401 });
+	});
+
+	it('rejects role injection, browser-origin requests, and disabled routes', async () => {
+		await request(app.getHttpServer()).post('/mobile/session/login')
+			.send({ memberNick: 'patient', memberPassword: 'FixturePass123', memberType: 'ADMIN' }).expect(400);
+		expect(login).not.toHaveBeenCalled();
+		await request(app.getHttpServer()).post('/mobile/session/login').set('Origin', 'https://example.com')
+			.send({ memberNick: 'patient', memberPassword: 'FixturePass123' }).expect(403);
+		await request(app.getHttpServer()).post('/mobile/session/login').set('Cookie', 'mn-hospital-refresh=secret')
+			.send({ memberNick: 'patient', memberPassword: 'FixturePass123' }).expect(403);
+		await request(app.getHttpServer()).post('/mobile/session/login?patientId=other')
+			.send({ memberNick: 'patient', memberPassword: 'FixturePass123' }).expect(400);
+		await request(app.getHttpServer()).post('/mobile/session/login')
+			.set('Content-Type', 'text/plain').send('patient').expect(415);
+		process.env.NATIVE_PATIENT_SESSION_ENABLED = 'false';
+		await request(app.getHttpServer()).post('/mobile/session/login')
+			.send({ memberNick: 'patient', memberPassword: 'FixturePass123' }).expect(404);
+	});
+
+	it('gives the same generic response for invalid patient credentials', async () => {
+		login.mockRejectedValueOnce(new InternalServerErrorException('private reason'));
+		const result = await request(app.getHttpServer()).post('/mobile/session/login')
+			.send({ memberNick: 'patient', memberPassword: 'wrongpass' }).expect(401);
+		expect(JSON.stringify(result.body)).not.toContain('private reason');
+	});
+
+	it('rejects another session and staff refresh before rotating', async () => {
+		const patient = await fixture.auth.startSession(fixture.profile(MemberType.PATIENT));
+		const other = await fixture.auth.startSession(fixture.profile(MemberType.PATIENT));
+		const doctor = await fixture.auth.startSession(fixture.profile(MemberType.DOCTOR));
+		for (const [refreshToken, previousAccessToken] of [
+			[patient.refreshToken, other.accessToken],
+			[doctor.refreshToken, doctor.accessToken],
+		]) {
+			const result = await request(app.getHttpServer()).post('/mobile/session/refresh')
+				.send({ refreshToken, previousAccessToken }).expect(401);
+			expect(result.body.message).toBe('Invalid patient session');
+		}
+		await expect(fixture.auth.verifyToken(patient.accessToken)).resolves.toMatchObject({ memberType: MemberType.PATIENT });
+	});
+
+	it('revokes the patient session when an already rotated native credential is replayed', async () => {
+		const first = await fixture.auth.startSession(fixture.profile(MemberType.PATIENT));
+		const second = await request(app.getHttpServer()).post('/mobile/session/refresh')
+			.send({ refreshToken: first.refreshToken, previousAccessToken: first.accessToken }).expect(201);
+		await request(app.getHttpServer()).post('/mobile/session/refresh')
+			.send({ refreshToken: first.refreshToken, previousAccessToken: first.accessToken }).expect(401);
+		await expect(fixture.auth.verifyToken(second.body.accessToken)).rejects.toMatchObject({ status: 401 });
+	});
+});

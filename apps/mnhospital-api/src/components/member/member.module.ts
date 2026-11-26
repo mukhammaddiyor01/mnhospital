@@ -11,6 +11,7 @@ import FollowSchema from '../follow/schema/Follow.model';
 import { HttpModule } from '@nestjs/axios';
 import { ConfigModule } from '@nestjs/config';
 import { SocialAuthService } from './social-auth.service';
+import { NativePatientSessionController, NativePatientSessionGuard } from '../auth/native-patient-session.controller';
 
 @Module({
 	imports: [
@@ -31,6 +32,7 @@ import { SocialAuthService } from './social-auth.service';
 		LikeModule,
 	],
 	exports: [MongooseModule, MemberService],
-	providers: [MemberService, MemberResolver, SocialAuthService],
+	controllers: [NativePatientSessionController],
+	providers: [MemberService, MemberResolver, SocialAuthService, NativePatientSessionGuard],
 })
 export class MemberModule {}

@@ -278,6 +278,11 @@ export class AuthService {
 		return this.jwtService.signAsync(payload, { expiresIn: '15m' });
 	}
 
+	public async accessTokenExpiresAt(token: string): Promise<Date> {
+		const claims = await this.jwtService.verifyAsync(token);
+		return new Date(claims.exp * 1000);
+	}
+
 	public async startSession(profile: T): Promise<{ accessToken: string; refreshToken: string; expiresAt: Date; cookieExpiresAt: Date }> {
 		const active = await this.getActiveProfile(new Types.ObjectId(String(profile._id)), profile.memberType);
 		const id = new Types.ObjectId();
