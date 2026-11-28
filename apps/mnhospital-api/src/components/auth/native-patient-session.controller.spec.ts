@@ -1,10 +1,11 @@
 import { INestApplication, InternalServerErrorException } from '@nestjs/common';
+import { JwtService } from '@nestjs/jwt';
 import { Test } from '@nestjs/testing';
 import * as request from 'supertest';
 import { createAuthFixture } from '../../../test/auth-fixture';
 import { MemberType } from '../member/enums/member.enum';
 import { MemberService } from '../member/member.service';
-import { AuthService } from './auth.service';
+import { AuthService, SESSION_IDLE_MS } from './auth.service';
 import { NativePatientSessionController, NativePatientSessionGuard } from './native-patient-session.controller';
 import { NativeSessionRateLimitService } from './native-session-rate-limit.service';
 import { configureRequestParsers } from '../../libs/security/native-session-http';
@@ -121,5 +122,54 @@ describe('Native patient session HTTP boundary', () => {
 		await request(app.getHttpServer()).post('/mobile/session/refresh')
 			.send({ refreshToken: first.refreshToken, previousAccessToken: first.accessToken }).expect(401);
 		await expect(fixture.auth.verifyToken(second.body.accessToken)).rejects.toMatchObject({ status: 401 });
+	});
+
+	const send = (route: string, session: { refreshToken: string; accessToken: string }) =>
+		request(app.getHttpServer()).post(`/mobile/session/${route}`)
+			.send({ refreshToken: session.refreshToken, previousAccessToken: session.accessToken });
+
+	it.each(['refresh', 'logout'])('requires a genuine previous access JWT for %s', async (route) => {
+		const session = await fixture.auth.startSession(fixture.profile(MemberType.PATIENT));
+		const claims = await fixture.jwt.verifyAsync(session.accessToken);
+		await request(app.getHttpServer()).post(`/mobile/session/${route}`)
+			.send({ refreshToken: session.refreshToken }).expect(400);
+		for (const accessToken of [
+			new JwtService({ secret: 'someone-else' }).sign(claims),
+			fixture.jwt.sign({ ...claims, memberType: MemberType.DOCTOR }),
+			fixture.jwt.sign({ ...claims, tokenType: 'refresh' }),
+		])
+			await send(route, { ...session, accessToken }).expect(401);
+		await expect(fixture.auth.verifyToken(session.accessToken)).resolves.toBeDefined();
+	});
+
+	it('accepts an expired previous access JWT but not an expired session', async () => {
+		const session = await fixture.auth.startSession(fixture.profile(MemberType.PATIENT));
+		const claims = await fixture.jwt.verifyAsync(session.accessToken);
+		const accessToken = fixture.jwt.sign({ ...claims, exp: claims.iat - 1 });
+		const next = (await send('refresh', { ...session, accessToken }).expect(201)).body;
+		const record = [...fixture.records.values()][0];
+		record.updatedAt = new Date(Date.now() - SESSION_IDLE_MS - 1000);
+		await send('refresh', next).expect(401);
+		record.updatedAt = new Date();
+		record.expiresAt = new Date(Date.now() - 1000);
+		await send('refresh', next).expect(401);
+	});
+
+	it.each([
+		['disabled account', { memberStatus: 'BLOCK' }],
+		['changed password', { sessionVersion: 1 }],
+	])('revokes the session on refresh after a %s', async (_reason, change) => {
+		const owner = fixture.profile(MemberType.PATIENT);
+		const session = await fixture.auth.startSession(owner);
+		Object.assign(owner, change);
+		await send('refresh', session).expect(401);
+		expect([...fixture.records.values()][0].revokedAt).toBeInstanceOf(Date);
+	});
+
+	it('answers a repeated logout with the same success', async () => {
+		const session = await fixture.auth.startSession(fixture.profile(MemberType.PATIENT));
+		await send('logout', session).expect(201, { success: true });
+		await send('logout', session).expect(201, { success: true });
+		await send('refresh', session).expect(401);
 	});
 });
