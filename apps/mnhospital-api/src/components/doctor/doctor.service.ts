@@ -298,7 +298,7 @@ export class DoctorService {
 
 		if (input.docSpecialty) match.docSpecialty = input.docSpecialty;
 		if (text) {
-			const searchRegex = new RegExp(text, 'i');
+			const searchRegex = new RegExp(text.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
 			match.$or = [{ docNick: searchRegex }, { docFullName: searchRegex }];
 		}
 		console.log('match:', match);

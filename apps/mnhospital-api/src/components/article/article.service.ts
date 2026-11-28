@@ -139,7 +139,7 @@ export class ArticleService {
 		if (articleCategoryList) match.articleCategory = { $in: articleCategoryList };
 		if (periodsRange) match.createdAt = { $gte: periodsRange.start, $lte: periodsRange.end };
 		if (text) {
-			const searchRegex = new RegExp(text, 'i');
+			const searchRegex = new RegExp(text.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
 			match.$or = [{ articleTitle: searchRegex }, { articleContent: searchRegex }];
 		}
 
