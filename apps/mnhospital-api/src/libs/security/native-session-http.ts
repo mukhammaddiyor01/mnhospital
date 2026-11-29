@@ -10,6 +10,9 @@ export function configureRequestParsers(app: INestApplication): void {
 		if (error?.type === 'entity.too.large') return response.status(413).json({ statusCode: 413, message: 'Request is too large' });
 		if (error instanceof SyntaxError && (error as any).type === 'entity.parse.failed')
 			return response.status(400).json({ statusCode: 400, message: 'Invalid JSON request' });
+		// Other body-parser failures quote request headers and would be logged with a stack by the default handler.
+		if (typeof error?.type === 'string' && error.status >= 400 && error.status < 500)
+			return response.status(error.status).json({ statusCode: error.status, message: 'Invalid request' });
 		return next(error);
 	});
 }

@@ -93,6 +93,16 @@ describe('Native patient session HTTP boundary', () => {
 		expect(login).not.toHaveBeenCalled();
 	});
 
+	it.each([
+		['Content-Type', 'application/json; charset=latin1'],
+		['Content-Encoding', 'compress'],
+	])('does not quote an unsupported %s back to the caller', async (header, value) => {
+		const result = await request(app.getHttpServer()).post('/mobile/session/login')
+			.set('Content-Type', 'application/json').set(header, value).send('{}').expect(415);
+		expect(result.body).toEqual({ statusCode: 415, message: 'Invalid request' });
+		expect(login).not.toHaveBeenCalled();
+	});
+
 	it('gives the same generic response for invalid patient credentials', async () => {
 		login.mockRejectedValueOnce(new InternalServerErrorException('private reason'));
 		const result = await request(app.getHttpServer()).post('/mobile/session/login')
