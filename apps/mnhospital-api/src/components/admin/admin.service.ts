@@ -151,7 +151,6 @@ export class AdminService {
 		if (memberType) match.memberType = memberType;
 
 		if (text) match.memberNick = searchRegex(text);
-		console.log('match', match);
 
 		const result = await this.memberModel
 			.aggregate([

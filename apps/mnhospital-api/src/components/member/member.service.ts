@@ -44,7 +44,8 @@ export class MemberService {
 
 			return result;
 		} catch (err) {
-			console.log('Error, Service.model:', err.message);
+			// Duplicate-key messages quote the nickname or phone, so only the code is logged.
+			console.log('Signup failed:', err.code ?? err.name);
 			throw new BadRequestException(Message.USED_MEMBER_NICK_OR_PHONE);
 		}
 	}

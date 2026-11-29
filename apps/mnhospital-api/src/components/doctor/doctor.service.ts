@@ -302,7 +302,6 @@ export class DoctorService {
 			const pattern = searchRegex(text);
 			match.$or = [{ docNick: pattern }, { docFullName: pattern }];
 		}
-		console.log('match:', match);
 
 		const result = await this.doctorModel
 			.aggregate([

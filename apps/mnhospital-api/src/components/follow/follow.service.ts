@@ -88,7 +88,6 @@ export class FollowService {
 		}
 
 		const match: T = { followerId: search.followerId };
-		console.log('match:', match);
 
 		const result = await this.followModel
 			.aggregate([
@@ -128,7 +127,6 @@ export class FollowService {
 		}
 
 		const match: T = { followingId: search.followingId };
-		console.log('match:', match);
 
 		const result = await this.followModel
 			.aggregate([
