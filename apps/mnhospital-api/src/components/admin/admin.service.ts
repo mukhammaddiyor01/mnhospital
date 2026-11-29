@@ -35,6 +35,7 @@ import { Receptionist } from '../receptionist/dto/receptionist';
 import { BookingOrder } from '../booking/dto/booking-order';
 import { Appointment } from '../appointment/dto/appointment';
 import { PatientActivity } from './dto/patient-activity';
+import { searchRegex } from '../../libs/search-regex';
 
 @Injectable()
 export class AdminService {
@@ -149,7 +150,7 @@ export class AdminService {
 		if (memberStatus) match.memberStatus = memberStatus;
 		if (memberType) match.memberType = memberType;
 
-		if (text) match.memberNick = { $regex: new RegExp(text, 'i') };
+		if (text) match.memberNick = searchRegex(text);
 		console.log('match', match);
 
 		const result = await this.memberModel
@@ -375,8 +376,8 @@ export class AdminService {
 		if (periodsRange) match.createdAt = { $gte: periodsRange.start, $lte: periodsRange.end };
 
 		if (text) {
-			const searchRegex = new RegExp(text, 'i');
-			match.$or = [{ serviceName: searchRegex }, { serviceTitle: searchRegex }, { serviceDesc: searchRegex }];
+			const pattern = searchRegex(text);
+			match.$or = [{ serviceName: pattern }, { serviceTitle: pattern }, { serviceDesc: pattern }];
 		}
 	}
 
@@ -476,8 +477,8 @@ export class AdminService {
 		if (articleCategoryList) match.articleCategory = { $in: articleCategoryList };
 		if (periodsRange) match.createdAt = { $gte: periodsRange.start, $lte: periodsRange.end };
 		if (text) {
-			const searchRegex = new RegExp(text, 'i');
-			match.$or = [{ articleTitle: searchRegex }, { articleContent: searchRegex }];
+			const pattern = searchRegex(text);
+			match.$or = [{ articleTitle: pattern }, { articleContent: pattern }];
 		}
 	}
 

@@ -15,6 +15,7 @@ import { DoctorService } from '../doctor/doctor.service';
 import { LikeService } from '../like/like.service';
 import { LikeInput } from '../like/dto/like.input';
 import { LikeGroup } from '../like/enums/like.enum';
+import { searchRegex } from '../../libs/search-regex';
 
 @Injectable()
 export class ArticleService {
@@ -139,8 +140,8 @@ export class ArticleService {
 		if (articleCategoryList) match.articleCategory = { $in: articleCategoryList };
 		if (periodsRange) match.createdAt = { $gte: periodsRange.start, $lte: periodsRange.end };
 		if (text) {
-			const searchRegex = new RegExp(text.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
-			match.$or = [{ articleTitle: searchRegex }, { articleContent: searchRegex }];
+			const pattern = searchRegex(text);
+			match.$or = [{ articleTitle: pattern }, { articleContent: pattern }];
 		}
 
 		const sort: T = { [input?.sort ?? 'createdAt']: input?.direction ?? Direction.DESC };
@@ -172,7 +173,7 @@ export class ArticleService {
 		const match: T = { memberId: doctorId };
 		if (input.search.articleStatus) match.articleStatus = input.search.articleStatus;
 		if (input.search.articleCategoryList?.length) match.articleCategory = { $in: input.search.articleCategoryList };
-		if (input.search.text) match.articleTitle = { $regex: input.search.text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' };
+		if (input.search.text) match.articleTitle = searchRegex(input.search.text);
 		const result = await this.articleModel.aggregate([
 			{ $match: match }, { $sort: { createdAt: -1, _id: -1 } },
 			{ $facet: { list: [{ $skip: (input.page - 1) * input.limit }, { $limit: input.limit }], metaCounter: [{ $count: 'total' }] } },

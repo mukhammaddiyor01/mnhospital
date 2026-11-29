@@ -24,6 +24,7 @@ import { lookupAuthMemberLiked, lookupDoctor, shapeIntoMongoObjectId } from '../
 import { LikeService } from '../like/like.service';
 import { LikeInput } from '../like/dto/like.input';
 import { LikeGroup } from '../like/enums/like.enum';
+import { searchRegex } from '../../libs/search-regex';
 
 @Injectable()
 export class ServiceService {
@@ -506,9 +507,9 @@ export class ServiceService {
 		}
 
 		if (text) {
-			const searchRegex = new RegExp(text.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+			const pattern = searchRegex(text);
 
-			match.$or = [{ serviceName: searchRegex }, { serviceTitle: searchRegex }, { serviceDesc: searchRegex }];
+			match.$or = [{ serviceName: pattern }, { serviceTitle: pattern }, { serviceDesc: pattern }];
 		}
 	}
 

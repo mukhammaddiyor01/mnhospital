@@ -7,6 +7,7 @@ import { Member } from '../member/dto/member';
 import { Patient, Patients } from './dto/patient';
 import { AdminPatientInquiry, PatientProfileInput } from './dto/patient.input';
 import { MemberStatus, MemberType } from '../member/enums/member.enum';
+import { searchRegex } from '../../libs/search-regex';
 
 @Injectable()
 export class PatientService {
@@ -64,8 +65,8 @@ export class PatientService {
 		const match: Record<string, unknown> = { memberType: MemberType.PATIENT };
 		if (input.memberStatus) match.memberStatus = input.memberStatus;
 		if (input.text) {
-			const searchRegex = new RegExp(input.text, 'i');
-			match.$or = [{ patientNick: searchRegex }, { patientFullName: searchRegex }, { patientIdNumber: searchRegex }];
+			const pattern = searchRegex(input.text);
+			match.$or = [{ patientNick: pattern }, { patientFullName: pattern }, { patientIdNumber: pattern }];
 		}
 
 		const result = await this.patientModel

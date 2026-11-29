@@ -26,6 +26,7 @@ import { DoctorDashboardStats } from './dto/doctor-dashboard';
 import { serviceTypesForSpecialty } from './doctor-specialty.policy';
 import { DoctorProfileUpdateInput } from './dto/doctor-profile.input';
 import { DoctorAdminUpdateInput } from './dto/doctor-admin.input';
+import { searchRegex } from '../../libs/search-regex';
 
 @Injectable()
 export class DoctorService {
@@ -298,8 +299,8 @@ export class DoctorService {
 
 		if (input.docSpecialty) match.docSpecialty = input.docSpecialty;
 		if (text) {
-			const searchRegex = new RegExp(text.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
-			match.$or = [{ docNick: searchRegex }, { docFullName: searchRegex }];
+			const pattern = searchRegex(text);
+			match.$or = [{ docNick: pattern }, { docFullName: pattern }];
 		}
 		console.log('match:', match);
 
@@ -377,8 +378,8 @@ export class DoctorService {
 		if (input.memberStatus) match.memberStatus = input.memberStatus;
 		if (input.docSpecialty) match.docSpecialty = input.docSpecialty;
 		if (input.text) {
-			const searchRegex = new RegExp(input.text, 'i');
-			match.$or = [{ docNick: searchRegex }, { docFullName: searchRegex }, { docMail: searchRegex }];
+			const pattern = searchRegex(input.text);
+			match.$or = [{ docNick: pattern }, { docFullName: pattern }, { docMail: pattern }];
 		}
 
 		const result = await this.doctorModel
