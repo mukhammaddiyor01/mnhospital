@@ -6,6 +6,7 @@ import { Types } from 'mongoose';
 import { createAuthFixture } from '../../../test/auth-fixture';
 import { MemberType } from '../member/enums/member.enum';
 import { RolesGuard } from './guards/roles.guard';
+import { WithoutGuard } from './guards/without.guard';
 import { AuthGuard } from './guards/auth.guard';
 
 const policies: [MemberType[], string[]][] = [
@@ -220,6 +221,22 @@ describe('Hospital role policy regression', () => {
 			};
 			await expect(new RolesGuard(new Reflector(), fixture.auth).canActivate(context)).resolves.toBe(true);
 			await expect(new AuthGuard(fixture.auth).canActivate(context)).resolves.toBe(true);
+			expect(info).not.toHaveBeenCalled();
+			expect(log).not.toHaveBeenCalled();
+		} finally {
+			info.mockRestore();
+			log.mockRestore();
+		}
+	});
+	it('reads an optional session without logging profile identity', async () => {
+		const fixture = createAuthFixture();
+		const actor = await fixture.auth.startSession(fixture.profile(MemberType.PATIENT));
+		const info = jest.spyOn(console, 'info').mockImplementation();
+		const log = jest.spyOn(console, 'log').mockImplementation();
+		try {
+			const request = { headers: { authorization: `Bearer ${actor.accessToken}` }, body: {} as any };
+			await new WithoutGuard(fixture.auth).canActivate({ contextType: 'graphql', getArgByIndex: () => ({ req: request }) });
+			expect(request.body.authMember.memberType).toBe(MemberType.PATIENT);
 			expect(info).not.toHaveBeenCalled();
 			expect(log).not.toHaveBeenCalled();
 		} finally {
