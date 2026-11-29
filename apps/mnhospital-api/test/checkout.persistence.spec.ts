@@ -62,7 +62,8 @@ persistence('Patient checkout with the complete API and real Mongo persistence',
 		app = module.createNestApplication({ logger: false });
 		app.useWebSocketAdapter(new WsAdapter(app));
 		app.useGlobalPipes(createInputValidationPipe());
-		await app.init();
+		// Listen on loopback: per-request ephemeral servers can share a port with another local process, which then answers instead.
+		await app.listen(0, '127.0.0.1');
 		connection = app.get(getConnectionToken());
 		expect(connection.name).toBe(databaseName);
 		await Promise.all(connection.modelNames().map((name) => connection.model(name).init()));

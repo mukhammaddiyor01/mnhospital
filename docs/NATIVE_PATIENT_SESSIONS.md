@@ -18,6 +18,6 @@ Client note: a request missing `previousAccessToken` is rejected with 400 by val
 
 The existing Nginx `/backend/` location reaches these routes (public base `https://mnhospital.uz/backend`); with the flag off the live login route returned 404.
 
-Verification on 2026-11-29: `npm run build` and `npx jest` passed (466 tests). The native and follow persistence suites passed. The checkout persistence suite is intermittently unstable on a disposable MongoDB: it passed 41/41 in some runs and failed one or two varying tests in others, including on `ea1601a` from before the native session work.
+Verification on 2026-11-29: `npm run build` and `npx jest` passed (466 tests). The native and follow persistence suites passed. The checkout persistence suite was intermittently failing because another local process could answer on its ephemeral port (also a concurrent like-toggle race); after listening on loopback and fixing the race it passed 41/41 in 25 consecutive runs.
 
 Still open before enabling: real login over the deployed ingress (TLS, forwarded protocol, hop count, body limit) and device verification.
