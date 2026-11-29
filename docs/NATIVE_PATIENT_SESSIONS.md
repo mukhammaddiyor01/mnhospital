@@ -8,7 +8,7 @@ Login is limited through MongoDB-backed fixed windows shared by API instances: f
 
 Production native requests must be recognized as HTTPS. Direct TLS works without proxy trust. Behind Nginx, set `NATIVE_SESSION_TRUST_PROXY_HOPS` to the exact numeric hop count (1–3); this lets Express use the trusted proxy protocol/address and avoids trusting an arbitrary client-supplied forwarding chain. The current app parser enforces 8 KiB on `/mobile/session` and retains a 100 KiB JSON/form limit elsewhere. Confirm the public Nginx route, TLS certificate, forwarded protocol, body limit, and hop count in the deployed environment before enabling the feature.
 
-Do not enable this route in production yet. Real persistence/API and device verification remain release gates. The route name, flag, missing Origin, and headers do not prove a caller is the mobile app. No staff or social login is supported.
+The code is deployed with the flag off (2026-11-28). Do not enable it until the checks in `docs/NATIVE_LOGIN_ENABLE_PLAN.md` are ready to run: real ingress and device verification remain release gates. The route name, flag, missing Origin, and headers do not prove a caller is the mobile app. No staff or social login is supported.
 
 Verification on 2026-11-26: `npm run build:api` passed. Focused native route, rate-limit, proxy, browser-cookie, auth-session, GraphQL integration, and role-policy suites passed (170 tests total) using mock persistence; the HTTP suites opened only local test servers. Tests cover account/network thresholds, HMAC-only stored keys, persistence failure, 8 KiB parsing, malformed JSON, production HTTPS rejection, bounded proxy trust, login/refresh/logout, browser cookie regressions, and removal of account identity logs. No application database, deployed API, browser UI, or device was used.
 
@@ -16,4 +16,8 @@ Verification on 2026-11-28: `npm run build` and `npx jest` passed (460 tests; th
 
 Client note: a request missing `previousAccessToken` is rejected with 400 by validation, and a concurrent second refresh revokes the whole session. The app must serialize refresh and treat 400 and 401 as login required.
 
-Still open before enabling: the deployed Nginx route (TLS, forwarded protocol, hop count, body limit) and device verification.
+The existing Nginx `/backend/` location reaches these routes (public base `https://mnhospital.uz/backend`); with the flag off the live login route returned 404.
+
+Verification on 2026-11-29: `npm run build` and `npx jest` passed (466 tests). The native and follow persistence suites passed. The checkout persistence suite is intermittently unstable on a disposable MongoDB: it passed 41/41 in some runs and failed one or two varying tests in others, including on `ea1601a` from before the native session work.
+
+Still open before enabling: real login over the deployed ingress (TLS, forwarded protocol, hop count, body limit) and device verification.

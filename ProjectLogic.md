@@ -63,6 +63,11 @@ This document records the conventions used while completing the MN Hospital API.
 
 - Public appointment calendars discover actual available days through `getAvailableDoctorDates`, reusing the exact-day slot calculation with a single monthly appointment read. Empty-date reasons explain missing schedule/room or invalid/ended service periods; no default clinical availability is invented. Existing patient checkout ownership, server pricing and reservation validation remain unchanged.
 
+## Search text and logs
+
+- Match user-typed search text literally through `libs/search-regex.ts`; never build a `RegExp` from raw input.
+- Logs carry operation names and error codes only: no patient identifiers, nicknames, phones, search filters or credentials.
+
 ## Shared appointment state
 
 Doctor confirmation updates clinical appointmentStatus; it does not mark a cash receipt or settle the order. Staff booking lines expose their live linked appointment/payment state without changing price snapshots. Reception check-in uses its own accepted CHECK_IN task; if the doctor already started, recording reception arrival must not repeat or revert the clinical transition. Cancel/no-show closes outstanding reception work. UI reference shortening must never replace complete backend IDs. See docs/APPOINTMENT_ROLE_FLOW.md.
