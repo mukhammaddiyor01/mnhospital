@@ -31,8 +31,8 @@ export class LikeService {
 			await this.likeModel.create(input);
 			return 1;
 		} catch (error) {
-			// A simultaneous like already created the same unique relation.
-			if (error?.code === 11000 && await this.likeModel.exists(search)) return 0;
+			// A simultaneous toggle created this unique relation first, so this request changed nothing.
+			if (error?.code === 11000) return 0;
 			throw new BadRequestException('Like could not be saved. Please try again.');
 		}
 	}
